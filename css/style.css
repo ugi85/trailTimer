@@ -46,6 +46,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-main);
@@ -261,19 +267,22 @@ a {
 
 .quick-punch-form {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   flex: 1;
-  max-width: 600px;
+  width: 100%;
+  max-width: 650px;
 }
 
 .quick-bib-input {
   font-family: var(--font-mono);
-  font-size: 1.3rem;
+  font-size: 1.1rem;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-align: center;
-  width: 110px;
+  flex: 1;
+  min-width: 110px;
   padding: 8px 10px;
   background: var(--bg-main);
   border: 2px solid var(--accent-amber);
@@ -289,8 +298,32 @@ a {
 
 .quick-action-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  flex: 1 1 100%;
+}
+
+.quick-action-btns .btn {
   flex: 1;
+  min-width: 80px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+}
+
+@media (min-width: 640px) {
+  .quick-bib-input {
+    flex: 0 0 125px;
+    font-size: 1.25rem;
+  }
+  .quick-action-btns {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+  .quick-action-btns .btn {
+    flex: initial;
+    white-space: nowrap;
+  }
 }
 
 /* Action Buttons */
@@ -1251,5 +1284,85 @@ a {
   max-width: 340px;
   padding: 22px 18px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* ==========================================
+   MOBILE RESPONSIVE IMPROVEMENTS
+   ========================================== */
+.app-main,
+.tab-view,
+.settings-card,
+.participant-card,
+.toolbar,
+.stats-summary {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.form-grid-2col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .form-grid-2col {
+    grid-template-columns: 1fr 1fr;
+  }
+  .form-grid-bib-name {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+
+@media (max-width: 639px) {
+  .app-header {
+    padding: 8px 12px;
+  }
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .brand-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .brand-title {
+    font-size: 1.05rem;
+  }
+  .header-status {
+    gap: 6px;
+  }
+  .network-badge,
+  .sync-btn {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+  .app-main {
+    padding: 12px;
+  }
+  .quick-punch-bar {
+    padding: 12px;
+  }
+  .cp-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .cp-info {
+    width: 100%;
+  }
+  .cp-info .form-input {
+    flex: 1;
+    min-width: 0;
+  }
+  .filter-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .filter-tab {
+    flex-shrink: 0;
+  }
 }
 
