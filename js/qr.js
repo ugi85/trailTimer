@@ -261,6 +261,220 @@ const TrailQR = (() => {
     if (typeof closeModal === 'function') closeModal('modalQrScanner');
   }
 
+  function findParticipant(bib) {
+    const participants = (typeof state !== 'undefined' && Array.isArray(state.participants))
+      ? state.participants
+      : [];
+    return participants.find(p => String(p.bib) === String(bib));
+  }
+
+  function renderCardToCanvas(p) {
+    const width = 420;
+    const height = 520;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+
+    // White card background with subtle border
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, width - 4, height - 4);
+
+    // Header banner
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(0, 0, width, 56);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('STADION TO STADION', width / 2, 36);
+
+    // Generate QR matrix
+    const qr = window.qrcode(0, 'M');
+    qr.addData(String(p.bib));
+    qr.make();
+    const count = qr.getModuleCount();
+    const qrSize = 240;
+    const cellSize = qrSize / count;
+    const qrX = (width - qrSize) / 2;
+    const qrY = 82;
+
+    ctx.fillStyle = '#0f172a';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) {
+          ctx.fillRect(
+            Math.floor(qrX + c * cellSize),
+            Math.floor(qrY + r * cellSize),
+            Math.ceil(cellSize),
+            Math.ceil(cellSize)
+          );
+        }
+      }
+    }
+
+    // BIB Number
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 38px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(p.bib), width / 2, 376);
+
+    // Name
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 22px sans-serif';
+    const nameStr = String(p.name || '-').slice(0, 28);
+    ctx.fillText(nameStr, width / 2, 418);
+
+    // Category & Team
+    ctx.fillStyle = '#64748b';
+    ctx.font = '16px sans-serif';
+    const metaStr = `${p.category || '-'}${p.team ? ' • ' + p.team : ''}`.slice(0, 38);
+    ctx.fillText(metaStr, width / 2, 452);
+
+    // Footer hint
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('Tunjukkan QR ini ke Panitia Pos CP & Finish', width / 2, 492);
+
+    return canvas;
+  }
+
+  function canvasToPngBlob(canvas) {
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
+    });
+  }
+
+  async function downloadCardPng(bib) {
+    const p = findParticipant(bib);
+    if (!p || typeof window.qrcode !== 'function') return;
+    const canvas = renderCardToCanvas(p);
+    const dataUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `QR_BIB_${String(p.bib).replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (typeof showToast === 'function') {
+      showToast(`Gambar QR BIB #${p.bib} berhasil diunduh!`, 'success');
+    }
+  }
+
+  async function shareCardWhatsApp(bib) {
+    const p = findParticipant(bib);
+    if (!p || typeof window.qrcode !== 'function') return;
+
+    const canvas = renderCardToCanvas(p);
+    const blob = await canvasToPngBlob(canvas);
+    const fileName = `QR_BIB_${String(p.bib).replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+
+    const baseUrl = window.location.origin + window.location.pathname;
+    const ebibUrl = `${baseUrl}?qr_bib=${encodeURIComponent(p.bib)}&qr_name=${encodeURIComponent(p.name || '')}&qr_cat=${encodeURIComponent(p.category || '')}&qr_team=${encodeURIComponent(p.team || '')}`;
+
+    const messageText =
+      `Halo *${p.name || 'Peserta'}*,\n` +
+      `Berikut Kartu E-BIB & QR Code Anda untuk *Stadion to Stadion*:\n\n` +
+      `🏷️ *No. BIB:* ${p.bib}\n` +
+      `📂 *Kategori:* ${p.category || '-'}\n` +
+      `👥 *Tim:* ${p.team || '-'}\n\n` +
+      `Simpan gambar QR ini atau buka link kartu di bawah untuk di-scan panitia di tiap pos:\n` +
+      `🔗 ${ebibUrl}`;
+
+    // 1. Mobile Native Share (hanya di HP Android/iOS agar tidak membuka Windows Share dialog di Laptop)
+    const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    if (isMobileDevice && blob && navigator.canShare) {
+      try {
+        const file = new File([blob], fileName, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `Kartu QR BIB #${p.bib}`,
+            text: messageText
+          });
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    }
+
+    // 2. Desktop / WhatsApp Web Fallback: Salin gambar ke Clipboard + buka WhatsApp
+    let copiedImage = false;
+    if (blob && navigator.clipboard && window.ClipboardItem) {
+      try {
+        await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+        copiedImage = true;
+      } catch (e) {
+        copiedImage = false;
+      }
+    }
+
+    if (copiedImage) {
+      if (typeof showToast === 'function') {
+        showToast(`Gambar QR #${p.bib} disalin! Tinggal Ctrl+V di chat WhatsApp peserta.`, 'success', 4500);
+      }
+    } else {
+      await downloadCardPng(p.bib);
+      if (typeof showToast === 'function') {
+        showToast(`Gambar QR #${p.bib} diunduh. Lampirkan ke chat WhatsApp peserta.`, 'info', 4500);
+      }
+    }
+
+    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(messageText)}`;
+    window.open(waUrl, '_blank');
+  }
+
+  function renderStandaloneParticipantCard(params) {
+    const bib = params.get('qr_bib') || '';
+    const name = params.get('qr_name') || '-';
+    const cat = params.get('qr_cat') || '-';
+    const team = params.get('qr_team') || '';
+
+    const p = { bib, name, category: cat, team };
+
+    let svgHtml = '';
+    if (typeof window.qrcode === 'function') {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(String(bib));
+      qr.make();
+      svgHtml = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+    }
+
+    document.body.innerHTML = `
+      <div class="ebib-standalone-wrap">
+        <div class="qr-bib-card ebib-standalone-card">
+          <div class="qr-bib-card-header" style="font-size: 0.85rem; padding: 6px 0;">STADION TO STADION</div>
+          <div class="qr-bib-svg-wrap" style="width: 210px; height: 210px; margin: 10px auto;">${svgHtml}</div>
+          <div class="qr-bib-number" style="font-size: 1.8rem;">${bib}</div>
+          <div class="qr-bib-name" style="font-size: 1.05rem; margin-top: 6px;">${name}</div>
+          <div class="qr-bib-meta" style="font-size: 0.85rem; margin-top: 4px;">${cat}${team ? ' • ' + team : ''}</div>
+          <p style="font-size: 0.75rem; color: #64748b; margin-top: 12px;">
+            Tunjukkan QR ini ke panitia di titik Start, Pos Checkpoint, dan Finish.
+          </p>
+          <button id="btnSaveStandalonePng" class="btn btn-primary" style="width: 100%; margin-top: 14px; justify-content: center;">
+            ⬇️ Simpan Gambar Kartu (PNG)
+          </button>
+        </div>
+      </div>
+    `;
+
+    const btnSave = document.getElementById('btnSaveStandalonePng');
+    if (btnSave) {
+      btnSave.addEventListener('click', () => {
+        const canvas = renderCardToCanvas(p);
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `E_BIB_${String(bib).replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      });
+    }
+  }
+
   function openQrCardsModal() {
     const container = document.getElementById('qrCardsPrintArea');
     if (!container) return;
@@ -288,6 +502,7 @@ const TrailQR = (() => {
       qr.addData(String(p.bib));
       qr.make();
       const svgHtml = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      const safeBib = String(p.bib).replace(/'/g, "\\'");
 
       return `
         <div class="qr-bib-card">
@@ -296,6 +511,14 @@ const TrailQR = (() => {
           <div class="qr-bib-number">${p.bib}</div>
           <div class="qr-bib-name">${p.name || '-'}</div>
           <div class="qr-bib-meta">${p.category || '-'} ${p.team ? '• ' + p.team : ''}</div>
+          <div class="qr-card-actions no-print">
+            <button type="button" class="qr-card-btn" onclick="TrailQR.downloadCardPng('${safeBib}')" title="Unduh gambar PNG kartu ini">
+              ⬇️ PNG
+            </button>
+            <button type="button" class="qr-card-btn qr-card-btn-wa" onclick="TrailQR.shareCardWhatsApp('${safeBib}')" title="Kirim kartu QR ke WhatsApp peserta">
+              💬 Kirim WA
+            </button>
+          </div>
         </div>
       `;
     }).join('');
@@ -306,7 +529,10 @@ const TrailQR = (() => {
   return {
     openScanner,
     stopScanner,
-    openQrCardsModal
+    openQrCardsModal,
+    downloadCardPng,
+    shareCardWhatsApp,
+    renderStandaloneParticipantCard
   };
 })();
 

@@ -1203,3 +1203,53 @@ a {
   }
 }
 
+.qr-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.qr-card-btn {
+  flex: 1;
+  padding: 5px 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.qr-card-btn:hover {
+  background: #e2e8f0;
+}
+
+.qr-card-btn-wa {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.qr-card-btn-wa:hover {
+  background: #bbf7d0;
+}
+
+.ebib-standalone-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #091419;
+}
+
+.ebib-standalone-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 22px 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
