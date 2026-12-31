@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aagtimer-v1.2.1';
+const CACHE_NAME = 'stadiontimer-v1.4.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,9 @@ const ASSETS_TO_CACHE = [
   './js/db.js',
   './js/timer.js',
   './js/sync.js',
+  './js/qrcode.min.js',
+  './js/jsqr.min.js',
+  './js/qr.js',
   './js/app.js',
   './icons/logo.png',
   './icons/favicon.png',

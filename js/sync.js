@@ -51,7 +51,7 @@ class TrailSync {
     }
   }
 
-  startPeriodicSync(intervalSeconds = 20) {
+  startPeriodicSync(intervalSeconds = 120) {
     if (this.syncIntervalId) clearInterval(this.syncIntervalId);
     this.syncIntervalId = setInterval(() => {
       if (this.isOnline() && !this.isSyncing) {
@@ -128,7 +128,7 @@ class TrailSync {
       }
 
       // 2. PULL: Tarik data master peserta dari Google Sheets (Sinkronisasi 2 Arah Penuh)
-      const pullRes = await this.pullParticipantsFromCloud();
+      const pullRes = await this.pullParticipantsFromCloud(isManual);
       if (pullRes && pullRes.success) {
         pullCount = pullRes.count || 0;
       }
@@ -171,7 +171,7 @@ class TrailSync {
    * Tarik Data Peserta Master dari Google Sheets (Cloud Pull)
    * Berguna bagi seluruh panitia di Basecamp sebelum naik ke pos gunung masing-masing
    */
-  async pullParticipantsFromCloud() {
+  async pullParticipantsFromCloud(isManual = true) {
     if (!this.isOnline()) {
       return {
         success: false,
@@ -195,17 +195,28 @@ class TrailSync {
       const data = await response.json();
 
       // Sinkronkan konfigurasi rute dari Google Sheets jika tersedia
+      // Jangan menimpa form konfigurasi rute jika user sedang mengedit di tab Peserta/Pengaturan saat sync otomatis
+      const isEditingSetup = (typeof state !== 'undefined' && state) && (
+        state.isEditingRoute ||
+        state.currentTab === 'viewSetup' ||
+        state.currentTab === 'viewSettings'
+      );
       if (data && data.route_config && Array.isArray(data.route_config.checkpoints) && data.route_config.checkpoints.length > 0) {
-        if (typeof state !== 'undefined' && state) {
-          state.routeConfig = data.route_config;
+        if (isManual || !isEditingSetup) {
+          if (typeof state !== 'undefined' && state) {
+            state.routeConfig = data.route_config;
+            state.isEditingRoute = false;
+          }
+          await TrailDB.setSetting('route_config', data.route_config);
+          if (typeof populateStationDropdowns === 'function') populateStationDropdowns();
+          if (typeof renderRouteSetup === 'function') renderRouteSetup();
+          if (typeof renderMarshalLinkGenerator === 'function') renderMarshalLinkGenerator();
+          if (typeof renderParticipantCards === 'function') renderParticipantCards();
+          if (typeof updateQuickPuncherForStation === 'function') updateQuickPuncherForStation();
+          console.log('[TrailSync] Konfigurasi rute berhasil disinkronkan dari Google Sheets:', data.route_config);
+        } else {
+          console.log('[TrailSync] Sinkronisasi rute latar belakang dilewati karena pengguna sedang di menu Pengaturan/Rute.');
         }
-        await TrailDB.setSetting('route_config', data.route_config);
-        if (typeof populateStationDropdowns === 'function') populateStationDropdowns();
-        if (typeof renderRouteSetup === 'function') renderRouteSetup();
-        if (typeof renderMarshalLinkGenerator === 'function') renderMarshalLinkGenerator();
-        if (typeof renderParticipantCards === 'function') renderParticipantCards();
-        if (typeof updateQuickPuncherForStation === 'function') updateQuickPuncherForStation();
-        console.log('[TrailSync] Konfigurasi rute berhasil disinkronkan dari Google Sheets:', data.route_config);
       }
       if (data && Array.isArray(data.participants) && data.participants.length > 0) {
         // Smart Merge: Sinkronkan startTime dan status resmi dari server ke seluruh device
@@ -402,7 +413,7 @@ class TrailSync {
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
-    this.downloadFile(csvContent, `AagTimer_Logs_${this.getDateStamp()}.csv`, 'text/csv;charset=utf-8;');
+    this.downloadFile(csvContent, `StadionTimer_Logs_${this.getDateStamp()}.csv`, 'text/csv;charset=utf-8;');
   }
 
   static async exportParticipantsCSV() {
@@ -444,7 +455,7 @@ class TrailSync {
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
-    this.downloadFile(csvContent, `AagTimer_Peserta_${this.getDateStamp()}.csv`, 'text/csv;charset=utf-8;');
+    this.downloadFile(csvContent, `StadionTimer_Peserta_${this.getDateStamp()}.csv`, 'text/csv;charset=utf-8;');
   }
 
   static async exportLeaderboardCSV(category = 'Semua') {
@@ -471,13 +482,13 @@ class TrailSync {
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
     const catClean = category.replace(/[^a-zA-Z0-9]/g, '_');
-    this.downloadFile(csvContent, `AagTimer_Klasemen_${catClean}_${this.getDateStamp()}.csv`, 'text/csv;charset=utf-8;');
+    this.downloadFile(csvContent, `StadionTimer_Klasemen_${catClean}_${this.getDateStamp()}.csv`, 'text/csv;charset=utf-8;');
   }
 
   static async exportJSONBackup() {
     const backup = await TrailDB.exportFullBackup();
     const jsonString = JSON.stringify(backup, null, 2);
-    this.downloadFile(jsonString, `AagTimer_Backup_Full_${this.getDateStamp()}.json`, 'application/json');
+    this.downloadFile(jsonString, `StadionTimer_Backup_Full_${this.getDateStamp()}.json`, 'application/json');
   }
 
   static downloadFile(content, fileName, mimeType) {
