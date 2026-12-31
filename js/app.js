@@ -115,6 +115,14 @@ function parseRouteFromUrlParam(rawParam) {
 // --- INITIALIZATION ---
 document.addEventListener('DOMContentLoaded', async () => {
   initServiceWorker();
+
+  // Mode Kartu E-BIB QR Mandiri untuk Peserta (ketika membuka link dari WhatsApp ?qr_bib=...)
+  const startupParams = new URLSearchParams(window.location.search);
+  if (startupParams.has('qr_bib') && window.TrailQR && typeof TrailQR.renderStandaloneParticipantCard === 'function') {
+    TrailQR.renderStandaloneParticipantCard(startupParams);
+    return;
+  }
+
   await loadInitialSettings();
   initSyncEngine();
   initNavigation();
