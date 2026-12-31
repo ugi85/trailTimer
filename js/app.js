@@ -31,7 +31,8 @@ const state = {
   deviceId: '',
   pendingSyncCount: 0,
   syncEngine: null,
-  undoTargetBib: null
+  undoTargetBib: null,
+  isEditingRoute: false
 };
 
 // Sanitizer Kategori agar terbebas dari karakter biner rusak dari Excel
@@ -141,7 +142,8 @@ async function loadInitialSettings() {
   if (savedRoute && Array.isArray(savedRoute.checkpoints)) {
     state.routeConfig = savedRoute;
   } else {
-    await TrailDB.setSetting('route_config', state.routeConfig);
+    state.isEditingRoute = false;
+  await TrailDB.setSetting('route_config', state.routeConfig);
   }
 
   // Categories are dynamically extracted from participants in database
@@ -254,12 +256,12 @@ function initSyncEngine() {
       if (pullCount > 0 || count > 0) {
         await refreshParticipants();
       }
-      if (success && (count > 0 || pullCount > 0)) {
-        if (count > 0 && pullCount > 0) {
+      if (success && (count > 0 || (isManual && pullCount > 0))) {
+        if (count > 0 && pullCount > 0 && isManual) {
           showToast(`Berhasil kirim ${count} log & tarik ${pullCount} peserta!`, 'success');
         } else if (count > 0) {
           showToast(`Berhasil mensinkronkan ${count} catatan waktu!`, 'success');
-        } else if (pullCount > 0) {
+        } else if (isManual && pullCount > 0) {
           showToast(`Berhasil menarik ${pullCount} peserta dari Google Sheets!`, 'success');
         }
       } else if (isManual && count === 0 && (!pullCount || pullCount === 0)) {
@@ -1750,10 +1752,10 @@ function renderRouteSetup() {
       <div class="cp-item" data-index="${idx}">
         <div class="cp-info">
           <span class="cp-order">${badgeText}</span>
-          <input type="text" class="form-input cp-name-input" value="${cp.name}" style="padding: 6px 10px; font-size: 0.85rem;" placeholder="Nama Pos">
+          <input type="text" class="form-input cp-name-input" value="${cp.name}" oninput="state.isEditingRoute = true" style="padding: 6px 10px; font-size: 0.85rem;" placeholder="Nama Pos">
         </div>
         <div style="display: flex; align-items: center; gap: 6px;">
-          <input type="number" step="0.1" min="0" class="form-input cp-dist-input" value="${cp.distFromPrevKm || 0}" style="width: 80px; padding: 6px 8px; font-size: 0.85rem; text-align: right;" ${isStart ? 'disabled' : ''}>
+          <input type="number" step="0.1" min="0" class="form-input cp-dist-input" value="${cp.distFromPrevKm || 0}" oninput="state.isEditingRoute = true" style="width: 80px; padding: 6px 8px; font-size: 0.85rem; text-align: right;" ${isStart ? 'disabled' : ''}>
           <span style="font-size: 0.75rem; color: var(--text-dim);">KM (segmen)</span>
           ${(!isStart && !isFinish) ? `
             <button type="button" class="btn btn-danger btn-sm" onclick="removeCheckpointRow(${idx})" style="padding: 4px 8px;">&times;</button>
@@ -1768,6 +1770,7 @@ function renderRouteSetup() {
 }
 
 function addCheckpointRow() {
+  state.isEditingRoute = true;
   const cps = state.routeConfig.checkpoints || [];
   const finish = cps.pop(); // temporary pop finish
 
@@ -1785,6 +1788,7 @@ function addCheckpointRow() {
 }
 
 function removeCheckpointRow(index) {
+  state.isEditingRoute = true;
   const cps = state.routeConfig.checkpoints || [];
   if (index <= 0 || index >= cps.length - 1) return;
   cps.splice(index, 1);
@@ -1841,6 +1845,7 @@ async function saveRouteConfigFromUI() {
     totalDistanceKm: parseFloat(cum.toFixed(2))
   };
 
+  state.isEditingRoute = false;
   await TrailDB.setSetting('route_config', state.routeConfig);
   renderRouteSetup();
   populateStationDropdowns();
@@ -2579,7 +2584,7 @@ function renderMarshalLinkGenerator() {
     const link = `${origin}?station=${encodeURIComponent(cp.name)}&role=marshal${backendParam}${routeQuery}`;
 
     const waMsg = encodeURIComponent(
-      `Halo Petugas Pos,\nBerikut link akses aplikasi AagTimer untuk pos tugas Anda:\n\n` +
+      `Halo Petugas Pos,\nBerikut link akses aplikasi StadionTimer untuk pos tugas Anda:\n\n` +
       `📍 *${cp.name}* (Jarak: ${cp.distFromPrevKm || 0} KM)\n` +
       `🔗 ${link}\n\n` +
       `*Petunjuk:* Buka link di browser HP Anda dan klik "Tambahkan ke Layar Utama" (Install PWA) saat di Basecamp. Sistem sudah otomatis terkunci untuk pos Anda!`
@@ -2837,6 +2842,26 @@ function initEventListeners() {
   // Setup: Clear all participants
   const btnClearParts = document.getElementById('btnClearAllParticipants');
   if (btnClearParts) btnClearParts.addEventListener('click', clearAllParticipantsConfirm);
+
+  // QR Scanner & QR BIB Card Print
+  const btnScanQr = document.getElementById('btnQuickScanQr');
+  if (btnScanQr) btnScanQr.addEventListener('click', () => {
+    if (window.TrailQR) TrailQR.openScanner();
+  });
+  const btnCloseQr = document.getElementById('btnCloseQrScanner');
+  if (btnCloseQr) btnCloseQr.addEventListener('click', () => {
+    if (window.TrailQR) TrailQR.stopScanner();
+  });
+  const btnCancelQr = document.getElementById('btnCancelQrScanner');
+  if (btnCancelQr) btnCancelQr.addEventListener('click', () => {
+    if (window.TrailQR) TrailQR.stopScanner();
+  });
+  const btnPrintQr = document.getElementById('btnPrintQrCards');
+  if (btnPrintQr) btnPrintQr.addEventListener('click', () => {
+    if (window.TrailQR) TrailQR.openQrCardsModal();
+  });
+  const btnDoPrintQr = document.getElementById('btnDoPrintQrCards');
+  if (btnDoPrintQr) btnDoPrintQr.addEventListener('click', () => window.print());
 
   // Export Buttons
   const btnExportParts = document.getElementById('btnExportParticipants');

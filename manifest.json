@@ -1,7 +1,7 @@
 {
-  "name": "AagTimer - Pencatatan Waktu Trail Running",
-  "short_name": "AagTimer",
-  "description": "Aplikasi PWA Offline-First Pencatatan Waktu Lomba Lari & Trail Running",
+  "name": "StadionTimer - Pencatatan Waktu Stadion to Stadion",
+  "short_name": "StadionTimer",
+  "description": "Aplikasi PWA Offline-First Pencatatan Waktu Event Stadion to Stadion",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

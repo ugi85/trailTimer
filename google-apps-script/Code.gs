@@ -21,7 +21,7 @@
 function onOpen() {
   try {
     var ui = SpreadsheetApp.getUi();
-    ui.createMenu('🏃 AagTimer')
+    ui.createMenu('🚴 StadionTimer')
       .addItem('🛠️ Tampilkan & Perbaiki Header', 'perbaikiDanTampilkanHeader')
       .addItem('🔢 Rapikan Nomor & Kolom Tergeser', 'rapikanNomorDanFormat')
       .addToUi();
@@ -39,7 +39,7 @@ function perbaikiDanTampilkanHeader() {
   initSpreadsheetStructure(ss);
   
   try {
-    SpreadsheetApp.getActiveSpreadsheet().toast('Header dan format sheet berhasil diperbarui dan ditampilkan kembali!', 'AagTimer', 5);
+    SpreadsheetApp.getActiveSpreadsheet().toast('Header dan format sheet berhasil diperbarui dan ditampilkan kembali!', 'StadionTimer', 5);
   } catch (e) {}
 }
 
@@ -54,13 +54,16 @@ function rapikanNomorDanFormat() {
   if (sheetPeserta && sheetPeserta.getLastRow() > 1) {
     var lastRowP = sheetPeserta.getLastRow();
 
-    // Deteksi cerdas: Jika user mem-paste data Excel mulai dari sel A2 (misal sel A2 berisi angka BIB 101 dan B2 adalah Nama)
+    var headerA = String(sheetPeserta.getRange(1, 1).getValue() || '').trim().toLowerCase();
+    var headerB = String(sheetPeserta.getRange(1, 2).getValue() || '').trim().toLowerCase();
+
+    // Deteksi cerdas: Jika user mem-paste data Excel mulai dari sel A2 (tanpa kolom No.)
     var sampleA = String(sheetPeserta.getRange(2, 1).getValue() || '').trim();
     var sampleB = String(sheetPeserta.getRange(2, 2).getValue() || '').trim();
     var numA = parseInt(sampleA, 10);
 
-    // Jika Kolom A adalah angka BIB (seperti 101, 102) dan Kolom B adalah teks nama orang (ada spasi/huruf)
-    if (!isNaN(numA) && numA > (lastRowP + 5) && isNaN(parseInt(sampleB, 10)) && sampleB.length > 0) {
+    // Hanya geser jika header A1 bukan 'no.' / B1 bukan 'bib' dan Kolom A adalah angka BIB (bukan nomor urut 1)
+    if (headerA !== 'no.' && !headerB.includes('bib') && !isNaN(numA) && numA > (lastRowP + 5) && !/\d/.test(sampleB) && sampleB.length > 0) {
       var lowerB = sampleB.toLowerCase();
       if (lowerB !== 'finish' && lowerB !== 'berlari' && lowerB !== 'running' && lowerB !== 'dns' && lowerB !== 'dnf') {
         // Data tertempel mulai dari Kolom A -> Sisipkan kolom baru di paling kiri untuk Kolom 'No.'
@@ -421,12 +424,15 @@ function doGet(e) {
     var list = [];
 
     // DETEKSI CERDAS: Apakah user menempelkan data Excel mulai dari Kolom A?
+    var headerA = String(sheetPeserta.getRange(1, 1).getValue() || '').trim().toLowerCase();
+    var headerB = String(sheetPeserta.getRange(1, 2).getValue() || '').trim().toLowerCase();
     var isShiftedPaste = false;
-    if (allData.length > 0) {
+    if (headerA !== 'no.' && !headerB.includes('bib') && allData.length > 0) {
       var sampleA = String(allData[0][0] || '').trim();
       var sampleB = String(allData[0][1] || '').trim();
       var numA = parseInt(sampleA, 10);
-      if (!isNaN(numA) && isNaN(parseInt(sampleB, 10)) && sampleB.length > 0) {
+      // Pastikan A adalah angka BIB besar (bukan nomor urut 1) dan B adalah nama (tidak mengandung angka seperti S2S-001)
+      if (!isNaN(numA) && numA > (allData.length + 5) && !/\d/.test(sampleB) && sampleB.length > 0) {
         var lowerB = sampleB.toLowerCase();
         if (lowerB !== 'finish' && lowerB !== 'berlari' && lowerB !== 'running' && lowerB !== 'dns' && lowerB !== 'dnf') {
           isShiftedPaste = true;
@@ -592,7 +598,7 @@ function doGet(e) {
 
   return ContentService.createTextOutput(JSON.stringify({
     status: 'success',
-    app: 'AagTimer Google Apps Script Backend',
+    app: 'StadionTimer Google Apps Script Backend',
     version: '1.4',
     timestamp: new Date().toISOString(),
     message: 'Backend siap menerima dan mengirim data catatan waktu lomba lari!'
