@@ -872,6 +872,23 @@
     </div>
   </div>
 
+  <!-- Modal: Konfirmasi Peringatan Pos / Checkpoint (Belum Start / Terlewat CP Sebelumnya) -->
+  <div id="modalCheckpointConfirm" class="modal-overlay" style="z-index: 1050;">
+    <div class="modal-card" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3 id="cpConfirmTitle">⚠️ Konfirmasi Pos</h3>
+        <button class="modal-close" id="btnCpConfirmClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="cpConfirmMessage" style="font-size: 0.9rem; line-height: 1.55; color: var(--text-main); white-space: pre-line;"></p>
+      </div>
+      <div class="modal-footer" style="gap: 8px;">
+        <button id="btnCpConfirmStop" class="btn btn-danger btn-sm" style="flex: 1; justify-content: center;">⛔ Stop / Batal</button>
+        <button id="btnCpConfirmProceed" class="btn btn-primary btn-sm" style="flex: 1; justify-content: center;">✅ Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile Bottom Navigation Bar -->
   <nav class="mobile-nav">
     <button class="nav-item active" data-tab="viewDashboard" id="navItemDashboard">

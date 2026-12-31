@@ -1035,6 +1035,38 @@ async function handlePunchSpecificCheckpoint(bib, stationName, customTimestamp =
   }
 
   const now = customTimestamp || Date.now();
+  const checkpoints = state.routeConfig.checkpoints || [];
+
+  // Konfirmasi jika peserta belum Start atau melewatkan CP sebelumnya (saat scan/klik individual)
+  if (!customTimestamp) {
+    if (p.status === 'dns') {
+      const okStart = await confirmCheckpointAction(
+        '⚠️ Peserta Belum Start',
+        `Peserta #${p.bib} (${p.name}) belum klik Start di pos awal.\n\nApakah Anda ingin tetap melanjutkan pencatatan di ${targetName}, atau Stop?`
+      );
+      if (!okStart) {
+        showToast(`Pencatatan #${p.bib} di ${targetName} dibatalkan.`, 'info');
+        return;
+      }
+    } else if (targetIndex > 1 && checkpoints[targetIndex - 1]) {
+      const prevCp = checkpoints[targetIndex - 1];
+      const hasPrevCp = splits.some(s =>
+        s.cpIndex === (targetIndex - 1) ||
+        (s.cpName && s.cpName.toLowerCase() === prevCp.name.toLowerCase())
+      );
+      if (!hasPrevCp) {
+        const okSkip = await confirmCheckpointAction(
+          '⚠️ Pos Sebelumnya Terlewat',
+          `Peserta #${p.bib} (${p.name}) belum scan di ${prevCp.name}.\n\nTetap lanjutkan pencatatan di ${targetName}, atau Stop?`
+        );
+        if (!okSkip) {
+          showToast(`Pencatatan #${p.bib} di ${targetName} dibatalkan.`, 'info');
+          return;
+        }
+      }
+    }
+  }
+
   recordStateSnapshot(p);
 
   // Jika pelari belum start di sistem tapi sudah sampai di CP (misal gun time offline), auto-start
@@ -1115,6 +1147,39 @@ async function handleFinishRunner(bib, customTimestamp = null) {
   }
 
   const now = customTimestamp || Date.now();
+  const checkpoints = state.routeConfig.checkpoints || [];
+
+  // Konfirmasi jika peserta belum Start atau belum scan di CP sebelumnya sebelum Finish
+  if (!customTimestamp) {
+    if (p.status === 'dns') {
+      const okStart = await confirmCheckpointAction(
+        '⚠️ Peserta Belum Start',
+        `Peserta #${p.bib} (${p.name}) belum tercatat Start di pos awal.\n\nTetap catat Finish sekarang, atau Stop?`
+      );
+      if (!okStart) {
+        showToast(`Pencatatan Finish #${p.bib} dibatalkan.`, 'info');
+        return;
+      }
+    } else if (checkpoints.length > 2) {
+      const prevCpIdx = checkpoints.length - 2;
+      const prevCp = checkpoints[prevCpIdx];
+      const hasPrevCp = (p.splits || []).some(s =>
+        s.cpIndex === prevCpIdx ||
+        (s.cpName && prevCp && s.cpName.toLowerCase() === prevCp.name.toLowerCase())
+      );
+      if (prevCp && !hasPrevCp) {
+        const okSkip = await confirmCheckpointAction(
+          '⚠️ Pos Sebelumnya Terlewat',
+          `Peserta #${p.bib} (${p.name}) belum scan di ${prevCp.name}.\n\nTetap catat Finish sekarang, atau Stop?`
+        );
+        if (!okSkip) {
+          showToast(`Pencatatan Finish #${p.bib} dibatalkan.`, 'info');
+          return;
+        }
+      }
+    }
+  }
+
   recordStateSnapshot(p);
 
   const hasStartTime = !!(p.startTime && p.status === 'running');
@@ -1123,7 +1188,6 @@ async function handleFinishRunner(bib, customTimestamp = null) {
   const overall = totalMs ? TrailTimer.calculateOverall(totalMs, totalDist) : null;
 
   // Check last segment split if applicable
-  const checkpoints = state.routeConfig.checkpoints || [];
   const finishCp = checkpoints[checkpoints.length - 1] || { name: 'Finish Gate', distFromPrevKm: 0 };
   const prevTimestamp = (p.splits && p.splits.length > 0) ? p.splits[p.splits.length - 1].timestamp : p.startTime;
   const lastSplitData = prevTimestamp ? TrailTimer.calculateSplit(prevTimestamp, now, finishCp.distFromPrevKm || 0) : null;
@@ -2629,6 +2693,42 @@ function openModal(id) {
 function closeModal(id) {
   const modal = document.getElementById(id);
   if (modal) modal.classList.remove('active');
+}
+
+function confirmCheckpointAction(title, message) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('modalCheckpointConfirm');
+    const titleEl = document.getElementById('cpConfirmTitle');
+    const msgEl = document.getElementById('cpConfirmMessage');
+    const btnProceed = document.getElementById('btnCpConfirmProceed');
+    const btnStop = document.getElementById('btnCpConfirmStop');
+    const btnClose = document.getElementById('btnCpConfirmClose');
+
+    if (!modal || !btnProceed || !btnStop) {
+      resolve(window.confirm(`${title}\n\n${message}`));
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+
+    const cleanup = (result) => {
+      modal.classList.remove('active');
+      btnProceed.removeEventListener('click', onProceed);
+      btnStop.removeEventListener('click', onStop);
+      if (btnClose) btnClose.removeEventListener('click', onStop);
+      resolve(result);
+    };
+
+    const onProceed = () => cleanup(true);
+    const onStop = () => cleanup(false);
+
+    btnProceed.addEventListener('click', onProceed);
+    btnStop.addEventListener('click', onStop);
+    if (btnClose) btnClose.addEventListener('click', onStop);
+
+    modal.classList.add('active');
+  });
 }
 
 function showToast(message, type = 'info', duration = 3000) {
