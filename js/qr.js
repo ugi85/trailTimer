@@ -136,6 +136,12 @@ const TrailQR = (() => {
 
   async function scanLoop() {
     if (!isScanning) return;
+    // Pause decoding while confirmation dialog is open
+    const confirmModal = document.getElementById('modalCheckpointConfirm');
+    if (confirmModal && confirmModal.classList.contains('active')) {
+      rafId = requestAnimationFrame(scanLoop);
+      return;
+    }
     const video = document.getElementById('qrScannerVideo');
     if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) {
       rafId = requestAnimationFrame(scanLoop);
