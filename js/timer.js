@@ -37,6 +37,16 @@ class TrailTimer {
   }
 
   /**
+   * Format epoch timestamp to local date and time string (DD/MM/YYYY HH:MM:SS)
+   */
+  static formatDateTime(timestamp) {
+    if (!timestamp) return '-';
+    const date = new Date(timestamp);
+    const pad = (num) => String(num).padStart(2, '0');
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  /**
    * Bersihkan tampilan waktu / split agar murni HH:MM:SS atau MM:SS tanpa tanggal 1899 atau teks GMT / Timezone
    */
   static cleanTimeDisplay(val, fallbackMs) {

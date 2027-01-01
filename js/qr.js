@@ -94,9 +94,20 @@ const TrailQR = (() => {
     }
 
     const runner = targets[0];
+    const isPickup = (typeof isBibPickupMode === 'function') ? isBibPickupMode() : false;
     const isSpecific = (typeof isDeviceStationSpecific === 'function') ? isDeviceStationSpecific() : false;
 
     try {
+      if (isPickup) {
+        const ok = await handleBibPickup(runner.bib);
+        if (statusEl) {
+          statusEl.textContent = ok
+            ? `🎒 BIB #${runner.bib} (${runner.name}) tercatat diambil! Scan peserta berikutnya...`
+            : `ℹ️ BIB #${runner.bib} (${runner.name}) sudah pernah diambil sebelumnya.`;
+          statusEl.style.color = ok ? '#34d399' : '#fbbf24';
+        }
+        return;
+      }
       if (isSpecific) {
         const match = resolveCheckpointMatch(state.stationName);
         if (match.isStart) {

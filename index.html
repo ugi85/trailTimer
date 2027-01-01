@@ -476,8 +476,15 @@
         </p>
 
         <div class="form-group">
-          <label class="form-label" for="settingBackendUrl">Google Apps Script Web App URL</label>
-          <input type="url" id="settingBackendUrl" class="form-input"
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <label class="form-label" for="settingBackendUrl" style="margin: 0;">Google Apps Script Web App URL (Permanen)</label>
+            <button type="button" id="btnToggleBackendEdit" class="btn btn-outline btn-sm"
+              style="font-size: 0.68rem; padding: 2px 8px; height: auto;"
+              title="Buka kunci jika ingin mengganti ke URL database lain">
+              🔒 Terkunci (Ubah)
+            </button>
+          </div>
+          <input type="url" id="settingBackendUrl" class="form-input" readonly style="opacity: 0.75;"
             placeholder="https://script.google.com/macros/s/AKfycb.../exec">
         </div>
 
