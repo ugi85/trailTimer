@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stadiontimer-v1.5.4';
+const CACHE_NAME = 'stadiontimer-v1.6.2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
