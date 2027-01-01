@@ -83,7 +83,7 @@ class TrailSync {
       };
     }
 
-    const backendUrl = await TrailDB.getSetting('backend_url', '');
+    const backendUrl = (await TrailDB.getSetting('backend_url', '')) || window.DEFAULT_BACKEND_URL || '';
     if (!backendUrl || !backendUrl.trim().startsWith('http')) {
       return {
         success: false,
@@ -179,7 +179,7 @@ class TrailSync {
       };
     }
 
-    const backendUrl = await TrailDB.getSetting('backend_url', '');
+    const backendUrl = (await TrailDB.getSetting('backend_url', '')) || window.DEFAULT_BACKEND_URL || '';
     if (!backendUrl || !backendUrl.trim().startsWith('http')) {
       return {
         success: false,
@@ -224,6 +224,11 @@ class TrailSync {
         const localMap = {};
         for (const lp of localList) localMap[String(lp.bib)] = lp;
 
+        const pendingLogs = await TrailDB.getPendingLogs();
+        const pendingPickupBibs = new Set(
+          (pendingLogs || []).filter(l => l.action === 'BIB_PICKUP').map(l => String(l.bib))
+        );
+
         for (const sp of data.participants) {
           const bib = String(sp.bib);
           if (localMap[bib]) {
@@ -253,6 +258,11 @@ class TrailSync {
                   lp.splits = sp.splits;
                 }
               }
+            }
+            // Sinkronkan status Ambil BIB sesuai server (kecuali ada log pending yg belum terkirim)
+            if (!pendingPickupBibs.has(bib)) {
+              lp.bibPickedUp = !!sp.bibPickedUp;
+              lp.bibPickupTime = sp.bibPickupTime || null;
             }
             lp.name = sp.name || lp.name;
             lp.category = sp.category || lp.category;

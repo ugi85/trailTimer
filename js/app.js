@@ -3,6 +3,10 @@
  * Handles UI state, event listeners, timer ticks, offline data flow, and PWA registration.
  */
 
+// URL Google Apps Script Permanen (semua device otomatis terhubung tanpa input manual)
+const DEFAULT_BACKEND_URL = 'https://script.google.com/macros/s/AKfycbyYX1KTOlpw1KY0J-OFmQTjnNpASqbU30oesAxXB74nIfRuCfPrx5SFrMQuP_78sUmf1g/exec';
+window.DEFAULT_BACKEND_URL = DEFAULT_BACKEND_URL;
+
 // Global State
 const state = {
   currentTab: 'viewDashboard',
@@ -130,6 +134,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   await refreshParticipants();
   startLiveTicker();
   updateSyncBadge();
+
+  // Tarik pembaruan otomatis dari Google Sheets ~1.2 detik setelah halaman dibuka/di-refresh (jika online)
+  if (navigator.onLine && state.syncEngine) {
+    setTimeout(() => {
+      if (navigator.onLine && state.syncEngine && !state.syncEngine.isSyncing) {
+        state.syncEngine.syncNow(false);
+      }
+    }, 1200);
+  }
 });
 
 // 1. PWA Service Worker Registration
@@ -157,8 +170,8 @@ async function loadInitialSettings() {
   // Categories are dynamically extracted from participants in database
   state.categories = [];
 
-  // Load Backend URL & Station
-  state.backendUrl = await TrailDB.getSetting('backend_url', '');
+  // Load Backend URL & Station (otomatis pakai DEFAULT_BACKEND_URL jika belum diset manual)
+  state.backendUrl = await TrailDB.getSetting('backend_url', DEFAULT_BACKEND_URL) || DEFAULT_BACKEND_URL;
   state.stationName = await TrailDB.getSetting('station_name', 'Pos Utama');
 
   // Load Device ID
@@ -500,9 +513,13 @@ function updateSummaryStats() {
 // --- STATION & CHECKPOINT RESOLVERS ---
 
 // Cek apakah perangkat sedang ditugaskan di pos spesifik (bukan Pos Utama/Master)
+function isBibPickupMode() {
+  return state.stationName === '__BIB_PICKUP__';
+}
+
 function isDeviceStationSpecific() {
   const s = (state.stationName || '').trim().toLowerCase();
-  if (!s || s === 'pos utama' || s === 'pos utama / master' || s.includes('master') || s.includes('utama')) {
+  if (!s || s === '__bib_pickup__' || s === 'pos utama' || s === 'pos utama / master' || s.includes('master') || s.includes('utama')) {
     return false;
   }
   return true;
@@ -682,7 +699,21 @@ function renderParticipantCards() {
     // Action buttons based on station assignment and status
     let actionButtonsHtml = '';
 
-    if (isStationSpecific) {
+    if (isBibPickupMode()) {
+      if (p.bibPickedUp) {
+        actionButtonsHtml = `
+          <button class="btn btn-sm" disabled style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); cursor: default; font-weight: 600;">
+            ✓ BIB Diambil (${TrailTimer.formatDateTime(p.bibPickupTime)})
+          </button>
+        `;
+      } else {
+        actionButtonsHtml = `
+          <button class="btn btn-primary btn-sm" onclick="handleBibPickup('${p.bib}')" title="Catat pengambilan nomor BIB peserta sebelum lomba">
+            🎒 Tandai Ambil BIB
+          </button>
+        `;
+      }
+    } else if (isStationSpecific) {
       // --- MODE POS SPESIFIK (PETUGAS CP 1, CP 2, CP 3, START, ATAU FINISH) ---
       if (stationMatch && stationMatch.isStart) {
         if (p.status === 'dns') {
@@ -827,6 +858,7 @@ function renderParticipantCards() {
           <div class="participant-meta">
             <h4 class="runner-name" title="${p.name}">${p.name}</h4>
             <span class="runner-category">${p.category || 'Trail'} ${p.team ? '• ' + p.team : ''}</span>
+            ${p.bibPickedUp ? `<div style="margin-top: 3px;"><span style="background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); padding: 1px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: 700;">🎒 BIB Diambil ${p.bibPickupTime ? TrailTimer.formatDateTime(p.bibPickupTime) : ''}</span></div>` : ''}
           </div>
           <span class="status-tag ${statusClass}">${statusLabel}</span>
         </div>
@@ -881,6 +913,51 @@ function recordStateSnapshot(participant) {
   if (participant.history.length > 5) {
     participant.history.shift(); // keep last 5
   }
+}
+
+// 0. Pencatatan Pengambilan Nomor BIB (Pre-Race Check-in tanpa memulai timer lomba)
+async function handleBibPickup(bib, customTimestamp = null) {
+  const p = await TrailDB.getParticipant(bib);
+  if (!p) {
+    showToast(`Peserta BIB #${bib} tidak ditemukan.`, 'error');
+    return false;
+  }
+
+  if (p.bibPickedUp) {
+    const timeInfo = p.bibPickupTime ? ` pada ${TrailTimer.formatDateTime(p.bibPickupTime)}` : '';
+    showToast(`ℹ️ BIB #${p.bib} (${p.name}) SUDAH diambil${timeInfo}!`, 'info');
+    return false;
+  }
+
+  const now = customTimestamp || Date.now();
+  p.bibPickedUp = true;
+  p.bibPickupTime = now;
+  await TrailDB.saveParticipant(p);
+
+  await TrailDB.addTimingLog({
+    bib: p.bib,
+    participant_name: p.name,
+    category: p.category,
+    team: p.team || '',
+    action: 'BIB_PICKUP',
+    checkpoint_index: -1,
+    checkpoint_name: 'Pengambilan BIB',
+    timestamp: now,
+    device_timestamp: new Date(now).toISOString(),
+    elapsed_ms: 0,
+    split_ms: 0,
+    pace: '',
+    speed: ''
+  });
+
+  updateSyncBadge();
+  await refreshParticipants();
+  showToast(`🎒 Bukti Ambil BIB: #${p.bib} (${p.name}) tercatat ${TrailTimer.formatDateTime(now)}!`, 'success');
+
+  if (navigator.onLine && state.syncEngine) {
+    state.syncEngine.syncNow();
+  }
+  return true;
 }
 
 // 1. Start Runner
@@ -1707,6 +1784,14 @@ function initQuickPuncher() {
   btnCp.addEventListener('click', async () => {
     const res = getResolved();
     if (!res) return;
+    if (isBibPickupMode()) {
+      for (const target of res.targets) {
+        await handleBibPickup(target.bib);
+      }
+      bibInput.value = '';
+      bibInput.focus();
+      return;
+    }
     const isSpecific = isDeviceStationSpecific();
     if (res.targets.length === 1) {
       const bib = res.targets[0].bib;
@@ -1758,7 +1843,9 @@ function initQuickPuncher() {
         const runner = res.targets[0];
         const bib = runner.bib;
 
-        if (isSpecific) {
+        if (isBibPickupMode()) {
+          await handleBibPickup(bib);
+        } else if (isSpecific) {
           const match = resolveCheckpointMatch(state.stationName);
           if (match.isStart) {
             await handleStartRunner(bib);
@@ -2126,7 +2213,7 @@ function renderRegisteredTable() {
       <td><strong>${p.name}</strong></td>
       <td><span class="runner-category">${p.category}</span></td>
       <td>${p.team || '-'}</td>
-      <td><span class="status-tag ${p.status === 'running' ? 'running' : (p.status === 'finished' ? 'finished' : 'ready')}">${p.status.toUpperCase()}</span></td>
+      <td><span class="status-tag ${p.status === 'running' ? 'running' : (p.status === 'finished' ? 'finished' : 'ready')}">${p.status.toUpperCase()}</span>${p.bibPickedUp ? ' <span title="BIB Sudah Diambil" style="font-size: 0.72rem;">🎒</span>' : ''}</td>
       <td>
         <button class="btn btn-danger btn-sm" onclick="deleteSingleParticipant('${p.bib}')" style="padding: 3px 8px; font-size: 0.72rem;">Hapus</button>
       </td>
@@ -2271,7 +2358,11 @@ async function saveSyncSettings() {
   const backendInput = document.getElementById('settingBackendUrl');
   const stationInput = document.getElementById('settingStationName');
 
-  const url = backendInput ? backendInput.value.trim() : '';
+  let url = backendInput ? backendInput.value.trim() : '';
+  if (!url) {
+    url = DEFAULT_BACKEND_URL;
+    if (backendInput) backendInput.value = url;
+  }
   const station = stationInput ? stationInput.value.trim() : 'Pos Utama';
 
   state.backendUrl = url;
@@ -2514,6 +2605,7 @@ function populateStationDropdowns() {
 
   const cps = state.routeConfig.checkpoints || [];
   let html = `<option value="Pos Utama / Master">🌐 Pos Utama (Master)</option>`;
+  html += `<option value="__BIB_PICKUP__">🎒 Ambil BIB (Registrasi)</option>`;
 
   cps.forEach((cp, idx) => {
     let icon = '⛰️';
@@ -2606,6 +2698,14 @@ function updateQuickPuncherForStation() {
   const target = isSpecific ? resolveCheckpointMatch(state.stationName) : null;
   const targetName = target ? target.name : (state.stationName || '');
 
+  if (isBibPickupMode()) {
+    btnStart.style.display = 'none';
+    btnFinish.style.display = 'none';
+    btnCp.style.display = 'inline-flex';
+    btnCp.textContent = '✓ TANDAI AMBIL BIB';
+    return;
+  }
+
   if (state.userRole === 'marshal') {
     if (target && target.isStart) {
       btnStart.style.display = 'inline-flex';
@@ -2648,7 +2748,27 @@ function renderMarshalLinkGenerator() {
   const routeParam = serializeRouteForUrl(state.routeConfig);
   const routeQuery = routeParam ? `&route=${encodeURIComponent(routeParam)}` : '';
 
-  container.innerHTML = cps.map((cp, idx) => {
+  const pickupLink = `${origin}?station=${encodeURIComponent('__BIB_PICKUP__')}&role=marshal${backendParam}${routeQuery}`;
+  const pickupWaMsg = encodeURIComponent(
+    `Halo Petugas Registrasi,\nBerikut link akses StadionTimer untuk pos *Pengambilan Nomor BIB*:\n\n` +
+    `🎒 *Ambil BIB (Registrasi)*\n🔗 ${pickupLink}\n\n` +
+    `*Petunjuk:* Scan QR peserta untuk mencatat bukti pengambilan BIB sebelum lomba dimulai.`
+  );
+  const pickupCardHtml = `
+      <div style="background: var(--bg-surface); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+          <strong style="color: #34d399; font-size: 0.95rem;">🎒 Ambil BIB (Registrasi Pra-Lomba)</strong>
+          <span class="brand-tag">Check-in</span>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <input type="text" class="form-input" value="${pickupLink}" readonly style="font-size: 0.75rem; font-family: var(--font-mono); opacity: 0.8; padding: 6px 10px; flex: 1; min-width: 180px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="copyToClipboard('${pickupLink}')" title="Salin Link Pos">Salin Link</button>
+          <a href="https://api.whatsapp.com/send?text=${pickupWaMsg}" target="_blank" class="btn btn-accent btn-sm" style="text-decoration: none;">Kirim WhatsApp</a>
+        </div>
+      </div>
+  `;
+
+  container.innerHTML = pickupCardHtml + cps.map((cp, idx) => {
     let icon = '⛰️';
     if (idx === 0) icon = '🚩';
     else if (idx === cps.length - 1) icon = '🏁';
@@ -3002,6 +3122,25 @@ function initEventListeners() {
   const btnSaveSync = document.getElementById('btnSaveSyncSettings');
   if (btnSaveSync) btnSaveSync.addEventListener('click', saveSyncSettings);
 
+  const btnToggleBackend = document.getElementById('btnToggleBackendEdit');
+  if (btnToggleBackend) {
+    btnToggleBackend.addEventListener('click', () => {
+      const inp = document.getElementById('settingBackendUrl');
+      if (!inp) return;
+      if (inp.hasAttribute('readonly')) {
+        inp.removeAttribute('readonly');
+        inp.style.opacity = '1';
+        inp.focus();
+        btnToggleBackend.textContent = '🔓 Terbuka (Kunci)';
+      } else {
+        if (!inp.value.trim()) inp.value = DEFAULT_BACKEND_URL;
+        inp.setAttribute('readonly', 'readonly');
+        inp.style.opacity = '0.75';
+        btnToggleBackend.textContent = '🔒 Terkunci (Ubah)';
+      }
+    });
+  }
+
   const btnQuickSync = document.getElementById('quickSyncBtn');
   if (btnQuickSync) btnQuickSync.addEventListener('click', handleManualSync);
 
@@ -3027,7 +3166,15 @@ function initEventListeners() {
   const btnRole = document.getElementById('btnRoleBadge');
   if (btnRole) {
     btnRole.addEventListener('click', () => {
-      if (state.userRole === 'marshal') {
+      if (isBibPickupMode()) {
+    btnStart.style.display = 'none';
+    btnFinish.style.display = 'none';
+    btnCp.style.display = 'inline-flex';
+    btnCp.textContent = '✓ TANDAI AMBIL BIB';
+    return;
+  }
+
+  if (state.userRole === 'marshal') {
         openModal('modalAdminPin');
       } else {
         if (confirm('Beralih ke Pratinjau Mode Petugas Pos (Terkunci)?\n(Anda dapat kembali ke Mode Admin kapan saja dengan memasukkan PIN)')) {
@@ -3224,6 +3371,8 @@ async function loadDemoParticipants() {
 }
 
 // Window exports for inline onclick handlers
+window.handleBibPickup = handleBibPickup;
+window.isBibPickupMode = isBibPickupMode;
 window.handleStartRunner = handleStartRunner;
 window.handlePunchCheckpoint = handlePunchCheckpoint;
 window.handlePunchSpecificCheckpoint = handlePunchSpecificCheckpoint;

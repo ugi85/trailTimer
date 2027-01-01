@@ -257,7 +257,8 @@ function getTimingLogsDetailsMap(sheetLogs, routeConfig) {
   var result = {
     startLogsMap: {},
     splitsMap: {},
-    finishMap: {}
+    finishMap: {},
+    bibPickupMap: {}
   };
   if (!sheetLogs || sheetLogs.getLastRow() <= 1) return result;
 
@@ -362,6 +363,10 @@ function getTimingLogsDetailsMap(sheetLogs, routeConfig) {
       } else {
         result.splitsMap[bib].push(finishSplitItem);
       }
+    } else if (action === 'BIB_PICKUP') {
+      if (!result.bibPickupMap[bib]) {
+        result.bibPickupMap[bib] = ts;
+      }
     } else if (action === 'UNDO') {
       if (result.finishMap[bib]) {
         delete result.finishMap[bib];
@@ -417,6 +422,7 @@ function doGet(e) {
     var startLogsMap = logsDetails.startLogsMap;
     var splitsMap = logsDetails.splitsMap;
     var finishMap = logsDetails.finishMap;
+    var bibPickupMap = logsDetails.bibPickupMap;
 
     // Baca data dari baris 2, mulai kolom 1 (Kolom A) sampai kolom 13
     var numCols = Math.min(13, Math.max(5, sheetPeserta.getLastColumn()));
@@ -583,6 +589,8 @@ function doGet(e) {
         avgPace: avgPace,
         avgSpeed: avgSpeed,
         lastCp: lastCp || (status === 'finished' ? 'Finish' : (status === 'running' ? 'Start' : '')),
+        bibPickedUp: !!bibPickupMap[bib],
+        bibPickupTime: bibPickupMap[bib] || null,
         history: []
       });
     }
@@ -803,16 +811,17 @@ function processBatchLogs(ss, data) {
 
     if (bib) {
       var isStartAction = (l.action === 'START' || l.action === 'MASS_START');
+      var mappedStatus = (l.action === 'FINISH') ? 'Finish' : ((l.action === 'DNF') ? 'DNF' : ((l.action === 'BIB_PICKUP') ? 'Belum Start' : 'Berlari'));
       if (!participantUpdates[bib]) {
         participantUpdates[bib] = {
           bib: bib,
           name: participantName,
           category: l.category || '',
           team: l.team || '',
-          status: (l.action === 'FINISH') ? 'Finish' : ((l.action === 'DNF') ? 'DNF' : 'Berlari'),
+          status: mappedStatus,
           lastStation: l.checkpoint_name || l.action,
-          lastSplit: formatElapsedGAS(l.split_ms),
-          totalTime: formatElapsedGAS(l.elapsed_ms),
+          lastSplit: (l.action === 'BIB_PICKUP') ? '-' : formatElapsedGAS(l.split_ms),
+          totalTime: (l.action === 'BIB_PICKUP') ? '-' : formatElapsedGAS(l.elapsed_ms),
           pace: l.pace || '',
           speed: l.speed || '',
           startTimestamp: isStartAction ? (l.timestamp || '') : '',
@@ -820,12 +829,14 @@ function processBatchLogs(ss, data) {
         };
       } else {
         var existing = participantUpdates[bib];
-        existing.status = (l.action === 'FINISH') ? 'Finish' : ((l.action === 'DNF') ? 'DNF' : 'Berlari');
-        existing.lastStation = l.checkpoint_name || l.action;
-        existing.lastSplit = formatElapsedGAS(l.split_ms);
-        existing.totalTime = formatElapsedGAS(l.elapsed_ms);
-        existing.pace = l.pace || '';
-        existing.speed = l.speed || '';
+        if (l.action !== 'BIB_PICKUP' || existing.status === 'Belum Start') {
+          existing.status = mappedStatus;
+          existing.lastStation = l.checkpoint_name || l.action;
+          existing.lastSplit = (l.action === 'BIB_PICKUP') ? '-' : formatElapsedGAS(l.split_ms);
+          existing.totalTime = (l.action === 'BIB_PICKUP') ? '-' : formatElapsedGAS(l.elapsed_ms);
+          existing.pace = l.pace || '';
+          existing.speed = l.speed || '';
+        }
         if (l.team) existing.team = l.team;
         if (isStartAction) {
           existing.startTimestamp = l.timestamp || '';
