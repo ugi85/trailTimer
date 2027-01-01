@@ -58,6 +58,18 @@
           </svg>
           <span id="pendingBadgeText">0 Antrean</span>
         </button>
+
+        <!-- Quick Header QR Scan Button -->
+        <button id="btnHeaderScanQr" type="button" class="header-qr-btn" title="Scan QR / Barcode BIB peserta">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+            <rect x="7" y="7" width="4" height="4"/>
+            <rect x="13" y="7" width="4" height="4"/>
+            <rect x="7" y="13" width="4" height="4"/>
+            <path d="M13 13h4v4h-4z"/>
+          </svg>
+          <span>Scan QR</span>
+        </button>
       </div>
     </div>
   </header>
@@ -181,6 +193,11 @@
           <select id="filterTeam" class="form-select" style="width: auto; padding: 6px 12px; font-size: 0.82rem;">
             <option value="Semua">Semua Grup/Tim</option>
           </select>
+
+          <button type="button" id="btnToggleViewMode" class="btn btn-outline btn-sm"
+            title="Ubah tampilan antara Mode Kartu dan Mode List Ringkas" style="padding: 6px 10px; font-size: 0.8rem;">
+            📋 Ringkas
+          </button>
         </div>
       </div>
 
@@ -215,6 +232,7 @@
       <div id="participantGrid" class="cards-grid">
         <!-- Rendered via JavaScript -->
       </div>
+      <div id="participantPagination" class="pagination-bar" style="display: none;"></div>
 
       <!-- Empty State -->
       <div id="emptyParticipantsNotice" class="empty-state" style="display: none;">

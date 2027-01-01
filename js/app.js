@@ -31,12 +31,14 @@ const state = {
   },
   categories: [],
   backendUrl: '',
-  stationName: 'Pos Utama',
+  stationName: 'Pos Utama / Master',
   deviceId: '',
   pendingSyncCount: 0,
   syncEngine: null,
   undoTargetBib: null,
-  isEditingRoute: false
+  isEditingRoute: false,
+  displayLimit: 12,
+  viewMode: localStorage.getItem('s2stimer_view_mode') || 'card'
 };
 
 // Sanitizer Kategori agar terbebas dari karakter biner rusak dari Excel
@@ -172,7 +174,8 @@ async function loadInitialSettings() {
 
   // Load Backend URL & Station (otomatis pakai DEFAULT_BACKEND_URL jika belum diset manual)
   state.backendUrl = await TrailDB.getSetting('backend_url', DEFAULT_BACKEND_URL) || DEFAULT_BACKEND_URL;
-  state.stationName = await TrailDB.getSetting('station_name', 'Pos Utama');
+  const savedStation = await TrailDB.getSetting('station_name', 'Pos Utama / Master');
+  state.stationName = (!savedStation || savedStation === 'Pos Utama') ? 'Pos Utama / Master' : savedStation;
 
   // Load Device ID
   let devId = localStorage.getItem('trailtimer_device_id');
@@ -615,11 +618,15 @@ function resolveCheckpointMatch(stationName) {
 function renderParticipantCards() {
   const container = document.getElementById('participantGrid');
   const emptyNotice = document.getElementById('emptyParticipantsNotice');
+  const paginationEl = document.getElementById('participantPagination');
   if (!container) return;
+
+  container.classList.toggle('compact-list', state.viewMode === 'compact');
 
   if (state.participants.length === 0) {
     container.innerHTML = '';
     if (emptyNotice) emptyNotice.style.display = 'block';
+    if (paginationEl) paginationEl.style.display = 'none';
     return;
   }
 
@@ -631,6 +638,7 @@ function renderParticipantCards() {
         Tidak ada peserta yang cocok dengan filter atau kata kunci pencarian.
       </div>
     `;
+    if (paginationEl) paginationEl.style.display = 'none';
     return;
   }
 
@@ -640,7 +648,13 @@ function renderParticipantCards() {
   const currentStationName = stationMatch ? stationMatch.name : (state.stationName || '');
   const currentStationIdx = stationMatch ? stationMatch.index : -1;
 
-  container.innerHTML = state.filteredParticipants.map(p => {
+  const hasSearch = state.searchQuery.trim().length > 0;
+  const totalFiltered = state.filteredParticipants.length;
+  const visibleParticipants = hasSearch
+    ? state.filteredParticipants
+    : state.filteredParticipants.slice(0, state.displayLimit);
+
+  container.innerHTML = visibleParticipants.map(p => {
     const splits = p.splits || [];
     const nextCpIndex = splits.length + 1;
     const nextCp = checkpoints[nextCpIndex] || null;
@@ -851,6 +865,26 @@ function renderParticipantCards() {
       </button>
     ` : '';
 
+    if (state.viewMode === 'compact') {
+      return `
+        <div class="participant-row-compact ${p.status}">
+          <div class="compact-left">
+            <span class="bib-badge" style="font-size: 0.9rem; padding: 4px 8px;">#${p.bib}</span>
+            <div class="compact-info">
+              <div class="compact-name">${p.name}</div>
+              <div class="compact-sub">${p.category || '-'}${p.team ? ' • ' + p.team : ''} • ${lastCpName}${p.bibPickedUp ? ' • 🎒' : ''}</div>
+            </div>
+          </div>
+          <div class="compact-right">
+            <span class="compact-timer live-timer" data-start="${p.startTime || 0}" data-status="${p.status}" data-total="${p.totalMs || 0}">
+              ${timerDisplay}
+            </span>
+            ${actionButtonsHtml}
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="participant-card ${p.status}">
         <div class="card-header">
@@ -892,6 +926,46 @@ function renderParticipantCards() {
       </div>
     `;
   }).join('');
+
+  if (paginationEl) {
+    if (!hasSearch && totalFiltered > visibleParticipants.length) {
+      const remaining = totalFiltered - visibleParticipants.length;
+      paginationEl.style.display = 'flex';
+      paginationEl.innerHTML = `
+        <span class="pagination-info">Menampilkan <strong>${visibleParticipants.length}</strong> dari <strong>${totalFiltered}</strong> peserta</span>
+        <div class="pagination-btns">
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadMoreParticipants(12)">
+            ⬇️ Tampilkan ${Math.min(12, remaining)} Lagi
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="loadMoreParticipants(Infinity)">
+            📋 Tampilkan Semua (${totalFiltered})
+          </button>
+        </div>
+      `;
+    } else {
+      paginationEl.style.display = 'none';
+      paginationEl.innerHTML = '';
+    }
+  }
+}
+
+function loadMoreParticipants(step) {
+  if (step === Infinity) {
+    state.displayLimit = state.filteredParticipants.length || 9999;
+  } else {
+    state.displayLimit = (state.displayLimit || 12) + step;
+  }
+  renderParticipantCards();
+}
+
+function updateViewModeButton() {
+  const btn = document.getElementById('btnToggleViewMode');
+  if (!btn) return;
+  if (state.viewMode === 'compact') {
+    btn.innerHTML = '🗂️ Mode Kartu';
+  } else {
+    btn.innerHTML = '📋 Ringkas';
+  }
 }
 
 // --- TIMING ACTION HANDLERS ---
@@ -2617,8 +2691,13 @@ function populateStationDropdowns() {
   stationSelect.innerHTML = html;
 
   // Set current selected
-  if (state.stationName) {
-    stationSelect.value = state.stationName;
+  if (!state.stationName || state.stationName === 'Pos Utama') {
+    state.stationName = 'Pos Utama / Master';
+  }
+  stationSelect.value = state.stationName;
+  if (!stationSelect.value) {
+    stationSelect.value = 'Pos Utama / Master';
+    state.stationName = 'Pos Utama / Master';
   }
 
   stationSelect.onchange = async (e) => {
@@ -2892,6 +2971,7 @@ function initEventListeners() {
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
+      state.displayLimit = 12;
       filterParticipants();
       renderParticipantCards();
     });
@@ -2902,6 +2982,7 @@ function initEventListeners() {
   if (filterCat) {
     filterCat.addEventListener('change', (e) => {
       state.selectedCategory = e.target.value;
+      state.displayLimit = 12;
       filterParticipants();
       renderParticipantCards();
     });
@@ -2912,7 +2993,20 @@ function initEventListeners() {
   if (filterTeam) {
     filterTeam.addEventListener('change', (e) => {
       state.selectedTeam = e.target.value;
+      state.displayLimit = 12;
       filterParticipants();
+      renderParticipantCards();
+    });
+  }
+
+  // View Mode Toggle (Card vs Compact List)
+  const btnToggleViewMode = document.getElementById('btnToggleViewMode');
+  updateViewModeButton();
+  if (btnToggleViewMode) {
+    btnToggleViewMode.addEventListener('click', () => {
+      state.viewMode = (state.viewMode === 'compact') ? 'card' : 'compact';
+      localStorage.setItem('s2stimer_view_mode', state.viewMode);
+      updateViewModeButton();
       renderParticipantCards();
     });
   }
@@ -2954,6 +3048,7 @@ function initEventListeners() {
       document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       state.activeFilterStatus = btn.dataset.status;
+      state.displayLimit = 12;
       filterParticipants();
       renderParticipantCards();
     });
@@ -3074,6 +3169,10 @@ function initEventListeners() {
   // QR Scanner & QR BIB Card Print
   const btnScanQr = document.getElementById('btnQuickScanQr');
   if (btnScanQr) btnScanQr.addEventListener('click', () => {
+    if (window.TrailQR) TrailQR.openScanner();
+  });
+  const btnHeaderScanQr = document.getElementById('btnHeaderScanQr');
+  if (btnHeaderScanQr) btnHeaderScanQr.addEventListener('click', () => {
     if (window.TrailQR) TrailQR.openScanner();
   });
   const btnCloseQr = document.getElementById('btnCloseQrScanner');
@@ -3373,6 +3472,7 @@ async function loadDemoParticipants() {
 // Window exports for inline onclick handlers
 window.handleBibPickup = handleBibPickup;
 window.isBibPickupMode = isBibPickupMode;
+window.loadMoreParticipants = loadMoreParticipants;
 window.handleStartRunner = handleStartRunner;
 window.handlePunchCheckpoint = handlePunchCheckpoint;
 window.handlePunchSpecificCheckpoint = handlePunchSpecificCheckpoint;
